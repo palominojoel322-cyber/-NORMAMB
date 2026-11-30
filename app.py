@@ -1,47 +1,114 @@
-import streamlit as st
-import pandas as pd
-import plotly.express as px
-import plotly.graph_objects as go
 from pathlib import Path
 from datetime import date
+import pandas as pd
+import plotly.express as px
+import streamlit as st
+
+# ============================================================
+# NORMAMB | Sistema Integral de Consulta del Marco Normativo
+# La aplicación presenta los registros existentes en data/normas.csv.
+# No reemplaza la verificación de las normas en sus fuentes oficiales.
+# ============================================================
 
 st.set_page_config(
     page_title="NORMAMB | Marco Normativo Ambiental",
     page_icon="🌎",
     layout="wide",
-    initial_sidebar_state="expanded"
+    initial_sidebar_state="expanded",
 )
 
-ROOT = Path(__file__).parent
-DATA = ROOT / "data"
-CSV_PATH = DATA / "normas.csv"
+ROOT = Path(__file__).resolve().parent
+CSV_PATH = ROOT / "data" / "normas.csv"
 
-# ---------- Diseño ----------
+COLUMNAS = [
+    "categoria", "nombre", "norma", "anio", "contaminante", "valor",
+    "unidad", "periodo", "entidad", "enlace", "descripcion", "estado"
+]
+
+MENU = [
+    "🏠 Inicio",
+    "📑 Estándares ECA",
+    "🏭 Límites LMP",
+    "📘 Protocolos",
+    "📐 Lineamientos",
+    "⚖️ Control de emisiones",
+    "🌐 Internacional",
+    "📊 Estadísticas",
+    "🔎 Buscador normativo",
+    "ℹ️ Información",
+]
+
+CATEGORIAS = {
+    "📑 Estándares ECA": "ECA",
+    "🏭 Límites LMP": "LMP",
+    "📘 Protocolos": "Protocolos",
+    "📐 Lineamientos": "Lineamientos",
+    "⚖️ Control de emisiones": "Control de emisiones",
+    "🌐 Internacional": "Internacional",
+}
+
+
+# -------------------- Estilos --------------------
 st.markdown("""
 <style>
-@import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700;800&family=Manrope:wght@500;600;700;800&display=swap');
-:root { --navy:#071827; --panel:#102b43; --blue:#1687d9; --cyan:#22d3ee; --muted:#9fb4c8; }
+@import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@600;700;800&display=swap');
+:root {
+  --navy:#071827; --panel:#102b43; --blue:#087fd1;
+  --cyan:#22d3ee; --muted:#a9bfd2;
+}
 html, body, [class*="css"] { font-family:'DM Sans',sans-serif; }
-.stApp { background: radial-gradient(circle at 75% 0%, #123b5b 0, #0a2034 42%, #071827 100%); color:#eef6ff; }
-[data-testid="stSidebar"] { background:linear-gradient(180deg,#081b2c,#0d2b43); border-right:1px solid #24445d; }
+.stApp {
+  background: radial-gradient(circle at 78% 0%, #123b5b 0, #0a2034 43%, #071827 100%);
+  color:#eef6ff;
+}
+[data-testid="stSidebar"] {
+  background:linear-gradient(180deg,#081b2c,#0d2b43);
+  border-right:1px solid #24445d;
+}
 [data-testid="stSidebar"] * { color:#e8f3ff; }
-.block-container { padding-top:1.5rem; padding-bottom:3rem; max-width:1450px; }
-.hero { background:linear-gradient(115deg,#0754c7,#087fd1 58%,#0aa5c2); border:1px solid #2c9ce8; border-radius:22px; padding:34px 38px; box-shadow:0 18px 55px #00172d80; margin-bottom:22px; }
-.hero h1 { font-family:'Manrope',sans-serif; font-size:clamp(2rem,4vw,3.1rem); font-weight:800; color:white; margin:0; letter-spacing:-1.2px; }
+.block-container { padding-top:1.35rem; padding-bottom:3rem; max-width:1500px; }
+.hero {
+  background:linear-gradient(115deg,#0754c7,#087fd1 58%,#0aa5c2);
+  border:1px solid #2c9ce8; border-radius:22px;
+  padding:32px 36px; margin-bottom:24px;
+  box-shadow:0 18px 55px #00172d80;
+}
+.hero h1 {
+  font-family:'Manrope',sans-serif; font-size:clamp(2rem,4vw,3.1rem);
+  font-weight:800; color:white; margin:0; letter-spacing:-1px;
+}
 .hero p { color:#e2f2ff; font-size:1.05rem; margin:10px 0 0; }
 .hero small { color:#d0e8ff; }
-.section-title { color:#26c6f4; font-family:'Manrope',sans-serif; font-weight:800; font-size:1.65rem; margin:1.2rem 0 .3rem; }
+.section-title {
+  color:#26c6f4; font-family:'Manrope',sans-serif;
+  font-weight:800; font-size:1.6rem; margin:1.1rem 0 .3rem;
+}
 .subtle { color:#a9bfd2; }
-.panel { background:linear-gradient(145deg,#123653,#10283f); border:1px solid #28506d; border-radius:16px; padding:22px; box-shadow:0 10px 28px #00132355; }
-.metric-card { background:linear-gradient(145deg,#123b56,#10283d); border:1px solid #2b5977; border-radius:15px; padding:18px; min-height:120px; }
+.panel {
+  background:linear-gradient(145deg,#123653,#10283f);
+  border:1px solid #28506d; border-radius:16px;
+  padding:21px; box-shadow:0 10px 28px #00132355;
+}
+.metric-card {
+  background:linear-gradient(145deg,#123b56,#10283d);
+  border:1px solid #2b5977; border-radius:15px;
+  padding:17px; min-height:112px;
+}
 .metric-label { color:#aac3d8; font-size:.88rem; }
 .metric-value { font-family:'Manrope'; font-size:2rem; font-weight:800; color:#fff; }
 .metric-note { color:#8ddcf3; font-size:.82rem; }
-.info-strip { background:#0c352d; border:1px solid #17634e; border-radius:12px; padding:15px 18px; color:#d8fff0; }
-.warning-strip { background:#3b2d12; border:1px solid #86611b; border-radius:12px; padding:14px 17px; color:#ffedbd; }
-div[data-testid="stMetric"] { background:#123653; border:1px solid #28506d; padding:15px; border-radius:14px; }
-div[data-testid="stMetric"] label { color:#aac3d8 !important; }
-.stButton>button { border-radius:10px; border:1px solid #2777b8; background:#103e69; color:#f4faff; font-weight:700; }
+.warning-strip {
+  background:#3b2d12; border:1px solid #86611b;
+  border-radius:12px; padding:14px 17px; color:#ffedbd;
+}
+.info-strip {
+  background:#0c352d; border:1px solid #17634e;
+  border-radius:12px; padding:14px 17px; color:#d8fff0;
+}
+.stButton>button {
+  border-radius:10px; border:1px solid #2777b8;
+  background:#103e69; color:#f4faff; font-weight:700;
+}
 .stButton>button:hover { background:#1767a6; border-color:#36b4ed; color:white; }
 a { color:#67d7ff !important; }
 [data-testid="stDataFrame"] { border:1px solid #28506d; border-radius:12px; }
@@ -49,211 +116,374 @@ hr { border-color:#294a62; }
 </style>
 """, unsafe_allow_html=True)
 
-# ---------- Datos de referencia iniciales ----------
-# Los valores comparativos son los que se muestran como referencia en las capturas
-# y deben verificarse contra la versión vigente de cada norma antes de uso oficial.
-def load_data():
-    if CSV_PATH.exists():
-        try:
-            return pd.read_csv(CSV_PATH).fillna("")
-        except Exception:
-            pass
-    return pd.DataFrame(columns=["categoria","nombre","norma","anio","contaminante","valor","unidad","periodo","entidad","enlace","descripcion","estado"])
 
-def metric_card(label, value, note=""):
-    st.markdown(f"""<div class="metric-card"><div class="metric-label">{label}</div>
-    <div class="metric-value">{value}</div><div class="metric-note">{note}</div></div>""", unsafe_allow_html=True)
+# -------------------- Datos --------------------
+@st.cache_data
+def cargar_datos(ruta, ultima_modificacion):
+    try:
+        datos = pd.read_csv(ruta, dtype=str, keep_default_na=False, encoding="utf-8-sig")
+    except UnicodeDecodeError:
+        datos = pd.read_csv(ruta, dtype=str, keep_default_na=False, encoding="latin-1")
+    except Exception:
+        return pd.DataFrame(columns=COLUMNAS)
 
-def title(text, sub=None):
-    st.markdown(f'<div class="section-title">{text}</div>', unsafe_allow_html=True)
-    if sub: st.markdown(f'<div class="subtle">{sub}</div>', unsafe_allow_html=True)
+    for col in COLUMNAS:
+        if col not in datos.columns:
+            datos[col] = ""
+    datos = datos[COLUMNAS].copy()
+    datos["valor_num"] = pd.to_numeric(
+        datos["valor"].astype(str).str.replace(",", ".", regex=False),
+        errors="coerce"
+    )
+    datos["anio_num"] = pd.to_numeric(datos["anio"], errors="coerce")
+    return datos
 
-df = load_data()
 
+if CSV_PATH.exists():
+    df = cargar_datos(str(CSV_PATH), CSV_PATH.stat().st_mtime)
+else:
+    df = pd.DataFrame(columns=COLUMNAS + ["valor_num", "anio_num"])
+
+
+def titulo(texto, subtitulo=None):
+    st.markdown(f'<div class="section-title">{texto}</div>', unsafe_allow_html=True)
+    if subtitulo:
+        st.markdown(f'<div class="subtle">{subtitulo}</div>', unsafe_allow_html=True)
+
+
+def tarjeta_metrica(etiqueta, valor, nota=""):
+    st.markdown(
+        f'<div class="metric-card"><div class="metric-label">{etiqueta}</div>'
+        f'<div class="metric-value">{valor}</div><div class="metric-note">{nota}</div></div>',
+        unsafe_allow_html=True
+    )
+
+
+def mostrar_tabla(datos):
+    columnas_visibles = [c for c in COLUMNAS if c in datos.columns]
+    st.dataframe(
+        datos[columnas_visibles],
+        use_container_width=True,
+        hide_index=True,
+        column_config={
+            "enlace": st.column_config.LinkColumn("Fuente oficial / documento"),
+            "valor": st.column_config.TextColumn("Valor"),
+        },
+    )
+
+
+def filtrar_catalogo(datos, clave):
+    vista = datos.copy()
+    c1, c2, c3 = st.columns(3)
+    contaminantes = sorted(x for x in vista["contaminante"].unique() if str(x).strip())
+    anios = sorted((x for x in vista["anio"].unique() if str(x).strip()), reverse=True)
+    entidades = sorted(x for x in vista["entidad"].unique() if str(x).strip())
+
+    with c1:
+        filtro_cont = st.selectbox("Contaminante", ["Todos"] + contaminantes, key=f"{clave}_cont")
+    with c2:
+        filtro_anio = st.selectbox("Año", ["Todos"] + anios, key=f"{clave}_anio")
+    with c3:
+        filtro_entidad = st.selectbox("Entidad", ["Todas"] + entidades, key=f"{clave}_ent")
+
+    if filtro_cont != "Todos":
+        vista = vista[vista["contaminante"] == filtro_cont]
+    if filtro_anio != "Todos":
+        vista = vista[vista["anio"] == filtro_anio]
+    if filtro_entidad != "Todas":
+        vista = vista[vista["entidad"] == filtro_entidad]
+    return vista
+
+
+# -------------------- Barra lateral --------------------
 with st.sidebar:
     st.markdown("## 🌎 NORMAMB")
     st.caption("Plataforma de consulta ambiental")
     st.markdown("---")
     st.markdown("### 🔎 Búsqueda rápida")
-    quick = st.text_input("Buscar normativa", placeholder="Ej.: PM2.5, ECA, protocolo...")
-    st.markdown("---")
-    menu = st.radio(
-        "SECCIONES",
-        ["🏠 Inicio","📑 Estándares ECA","🏭 Límites LMP","📘 Protocolos",
-         "📐 Lineamientos","⚖️ Control de emisiones","🌐 Internacional",
-         "📊 Estadísticas","🔎 Buscador normativo","ℹ️ Información"],
+    busqueda_rapida = st.text_input(
+        "Buscar normativa",
+        placeholder="Ej.: PM2.5, ECA, D.S. 003...",
         label_visibility="visible"
     )
     st.markdown("---")
+    seccion = st.radio("SECCIONES", MENU, label_visibility="visible")
+    st.markdown("---")
     st.markdown("### 📌 Información")
     st.caption("Repositorio de consulta y apoyo académico.")
-    st.caption(f"Actualización de interfaz: {date.today().strftime('%d/%m/%Y')}")
-    st.caption("Verifica siempre la publicación oficial y sus modificatorias.")
+    st.caption(f"Interfaz consultada: {date.today().strftime('%d/%m/%Y')}")
+    st.caption("Comprueba siempre la vigencia en la fuente oficial.")
 
-# ---------- Encabezado ----------
+
+# -------------------- Encabezado --------------------
 st.markdown("""
 <div class="hero">
   <h1>🌎 NORMAMB</h1>
   <p>Sistema Integral de Consulta del Marco Normativo Ambiental</p>
   <hr style="border-color:#ffffff45">
-  <small>Calidad del aire · Estándares ambientales · Límites de emisión · Protocolos · Referencias internacionales</small>
+  <small>Estándares ambientales · Límites permisibles · Protocolos · Lineamientos · Referencias internacionales</small>
 </div>
 """, unsafe_allow_html=True)
 
-if quick.strip():
-    q = quick.strip().lower()
-    searchable = df.astype(str).apply(lambda col: col.str.lower().str.contains(q, na=False)).any(axis=1)
-    results = df[searchable]
-    title("🔎 Resultados de búsqueda", f"Coincidencias para: {quick}")
-    if results.empty:
-        st.info("No se encontraron coincidencias en el catálogo cargado. Prueba con otro término o agrega registros al archivo data/normas.csv.")
+
+# -------------------- Búsqueda rápida --------------------
+if busqueda_rapida.strip():
+    q = busqueda_rapida.strip()
+    mascara = df[COLUMNAS].astype(str).apply(
+        lambda columna: columna.str.contains(q, case=False, na=False, regex=False)
+    ).any(axis=1)
+    resultados = df[mascara]
+    titulo("🔎 Resultados de búsqueda", f"Coincidencias para: {q}")
+    st.write(f"Registros encontrados: **{len(resultados)}**")
+    if resultados.empty:
+        st.info("No se encontraron coincidencias. Prueba con otro término.")
     else:
-        st.dataframe(results, use_container_width=True, hide_index=True)
+        mostrar_tabla(resultados)
     st.stop()
 
-# ---------- Inicio ----------
-if menu == "🏠 Inicio":
-    title("📊 Sistema de Información sobre Calidad Ambiental en el Perú",
-          "Una plataforma organizada para consultar, comparar y estudiar instrumentos normativos.")
-    st.markdown("""<div class="panel">
-    <h3 style="color:white;margin-top:0">Consulta normativa en un solo lugar</h3>
-    <p style="color:#b9cddd">Explora Estándares de Calidad Ambiental (ECA), Límites Máximos Permisibles (LMP),
-    protocolos de monitoreo, lineamientos técnicos, control de emisiones y referencias internacionales.</p>
-    </div>""", unsafe_allow_html=True)
+
+# -------------------- Inicio --------------------
+if seccion == "🏠 Inicio":
+    titulo(
+        "📊 Sistema de Información sobre Calidad Ambiental en el Perú",
+        "Consulta, organiza y compara los instrumentos incluidos en el catálogo."
+    )
+    st.markdown("""
+    <div class="panel">
+      <h3 style="color:white;margin-top:0">Consulta normativa en un solo lugar</h3>
+      <p style="color:#b9cddd">
+      Explora los registros de Estándares de Calidad Ambiental (ECA), Límites Máximos
+      Permisibles (LMP), protocolos, lineamientos, control de emisiones y referencias
+      internacionales. Utiliza los filtros para localizar documentos y parámetros.
+      </p>
+    </div>
+    """, unsafe_allow_html=True)
+
     st.write("")
-    c1,c2,c3,c4 = st.columns(4)
-    metric_card("Registros en catálogo", f"{len(df)}", "Elementos cargados en normas.csv")
-    metric_card("Categorías", f"{df['categoria'].nunique() if not df.empty else 0}", "Clasificación documental")
-    metric_card("Contaminantes", f"{df['contaminante'].nunique() if not df.empty else 0}", "Variables registradas")
-    metric_card("Países de referencia", "4+", "Perú y referencias regionales")
-    title("📂 Explora el marco normativo", "Accede a cada componente del sistema.")
-    cards = [
-        ("📑","ECA","Estándares de Calidad Ambiental","Valores de calidad del aire"),
-        ("🏭","LMP","Límites Máximos Permisibles","Emisiones y fuentes"),
-        ("📘","Protocolos","Procedimientos de monitoreo","Muestreo y evaluación"),
-        ("📐","Lineamientos","Guías técnicas","Criterios y metodologías"),
-        ("⚖️","Control de emisiones","Tecnologías y marco legal","Prevención y fiscalización"),
-        ("🌐","Internacional","OMS, EPA y Latinoamérica","Comparación de referencias")
+    m1, m2, m3, m4 = st.columns(4)
+    with m1:
+        tarjeta_metrica("Registros en catálogo", len(df), "Filas cargadas desde normas.csv")
+    with m2:
+        tarjeta_metrica("Categorías", df["categoria"].replace("", pd.NA).nunique(), "Clasificación documental")
+    with m3:
+        tarjeta_metrica("Contaminantes", df["contaminante"].replace("", pd.NA).nunique(), "Variables registradas")
+    with m4:
+        tarjeta_metrica("Años identificados", df["anio"].replace("", pd.NA).nunique(), "Años consignados en el catálogo")
+
+    titulo("📂 Explora el marco normativo")
+    tarjetas = [
+        ("📑", "Estándares ECA", "Estándares de Calidad Ambiental"),
+        ("🏭", "Límites LMP", "Límites Máximos Permisibles"),
+        ("📘", "Protocolos", "Procedimientos de monitoreo"),
+        ("📐", "Lineamientos", "Guías y criterios técnicos"),
+        ("⚖️", "Control de emisiones", "Marco legal y control"),
+        ("🌐", "Internacional", "Referencias de otros organismos"),
     ]
     cols = st.columns(3)
-    for i,(emoji,name,desc,sub) in enumerate(cards):
-        with cols[i%3]:
-            st.markdown(f"""<div class="panel" style="min-height:170px;margin-bottom:12px">
-            <div style="font-size:2rem">{emoji}</div><h3 style="color:#26c6f4">{name}</h3>
-            <div style="color:#dceafa">{desc}</div><small style="color:#9fb4c8">{sub}</small></div>""",unsafe_allow_html=True)
-    title("📈 Comparativa: estándares peruanos vs. OMS",
-          "Valores mostrados como referencia educativa; comprueba periodo, unidad y norma vigente antes de citarlos.")
-    comparison = pd.DataFrame([
-        ["PM2.5 anual",25,5],["PM2.5 24 h",50,15],["PM10 anual",50,15],
-        ["PM10 24 h",100,45],["SO₂ 24 h",250,40],["NO₂ anual",100,10]
-    ],columns=["Contaminante / periodo","Perú (ECA)","OMS 2021"])
-    fig = go.Figure()
-    fig.add_bar(name="Perú (ECA)",x=comparison.iloc[:,0],y=comparison.iloc[:,1],marker_color="#ff8a00")
-    fig.add_bar(name="OMS 2021",x=comparison.iloc[:,0],y=comparison.iloc[:,2],marker_color="#06c66b")
-    fig.update_layout(barmode="group",height=430,paper_bgcolor="rgba(0,0,0,0)",plot_bgcolor="rgba(0,0,0,0)",
-        font_color="#eaf4ff",yaxis_title="Concentración (µg/m³)",legend_title="")
-    st.plotly_chart(fig,use_container_width=True)
-    st.markdown('<div class="warning-strip">⚠️ Nota de rigor: las comparaciones son una síntesis visual basada en los valores que aparecían en la página de referencia. Antes de emplearlas en informes, valida cada valor con el decreto, guía y periodo de promedio correspondiente.</div>',unsafe_allow_html=True)
-    title("🌎 Perú en el contexto latinoamericano","Comparación ilustrativa de PM2.5 anual según los datos visibles en la página original.")
-    regional = pd.DataFrame({"País":["Chile","Colombia","México","Brasil","Perú","Argentina"],"PM2.5 anual (µg/m³)":[20,25,12,20,25,15]})
-    fig2=px.bar(regional,x="País",y="PM2.5 anual (µg/m³)",color="País",text="PM2.5 anual (µg/m³)")
-    fig2.update_layout(showlegend=False,height=350,paper_bgcolor="rgba(0,0,0,0)",plot_bgcolor="rgba(0,0,0,0)",font_color="#eaf4ff")
-    st.plotly_chart(fig2,use_container_width=True)
-    st.markdown('<div class="warning-strip">Los datos regionales requieren normalizar año de adopción, periodo de promedio y tipo de estándar. No representan necesariamente la regulación vigente de cada país.</div>',unsafe_allow_html=True)
-    title("🕰️ Evolución histórica del marco regulatorio")
-    timeline = pd.DataFrame([
-        [1996,"Primeros instrumentos ambientales generales (referencia histórica)"],
-        [2001,"Ley del Sistema Nacional de Evaluación del Impacto Ambiental – Ley 27446"],
-        [2003,"Reglamento de estándares nacionales de calidad ambiental del aire – D.S. 074-2001-PCM (hito previo; fecha de aplicación normativa)"],
-        [2005,"Ley General del Ambiente – Ley 28611 (publicada en 2005)"],
-        [2008,"Creación del Ministerio del Ambiente – D. Leg. 1013"],
-        [2017,"ECA para Aire – D.S. 003-2017-MINAM"],
-        [2019,"Protocolo Nacional de Monitoreo de la Calidad Ambiental del Aire – D.S. 010-2019-MINAM"]
-    ],columns=["Año","Hito"])
-    fig3=px.scatter(timeline,x="Año",y=[1]*len(timeline),text="Hito")
-    fig3.update_traces(marker=dict(size=14,color="#22d3ee"),textposition="top center")
-    fig3.update_layout(height=360,showlegend=False,paper_bgcolor="rgba(0,0,0,0)",plot_bgcolor="rgba(0,0,0,0)",font_color="#eaf4ff",
-        yaxis=dict(visible=False),xaxis_title="Año",margin=dict(t=70,b=30))
-    st.plotly_chart(fig3,use_container_width=True)
-    st.markdown('<div class="info-strip">✓ Beneficios del sistema: consulta organizada, visualizaciones interactivas, búsqueda por tema y acceso a referencias documentales. La validación legal debe realizarse en la fuente oficial.</div>',unsafe_allow_html=True)
-    st.write("")
-    a,b,c=st.columns(3)
-    with a: title("🌎 Marco normativo"); st.write("Sistema de consulta de normas ambientales para la gestión y control de la calidad del aire en el Perú.")
-    with b: title("🎓 Institución"); st.write("Universidad Nacional de Moquegua · Facultad de Ingeniería y Arquitectura · Escuela Profesional de Ingeniería Ambiental.")
-    with c: title("👨‍🏫 Docente"); st.write("Prof. Dr. José Antonio Valeriano Zapana. Los datos de contacto deben confirmarse antes de publicarse.")
-    st.markdown('<div class="panel"><h3 style="color:#26c6f4;text-align:center">👥 Equipo de desarrollo</h3><p style="text-align:center;color:#c3d6e7">Estudiantes de Ingeniería Ambiental · UNAM</p></div>',unsafe_allow_html=True)
+    for i, (emoji, nombre, descripcion) in enumerate(tarjetas):
+        with cols[i % 3]:
+            st.markdown(
+                f'<div class="panel" style="min-height:130px;margin-bottom:12px">'
+                f'<div style="font-size:1.8rem">{emoji}</div>'
+                f'<h3 style="color:#26c6f4">{nombre}</h3>'
+                f'<div style="color:#dceafa">{descripcion}</div></div>',
+                unsafe_allow_html=True
+            )
 
-# ---------- Secciones documentales ----------
-elif menu in ["📑 Estándares ECA","🏭 Límites LMP","📘 Protocolos","📐 Lineamientos","⚖️ Control de emisiones","🌐 Internacional"]:
-    category_map={"📑 Estándares ECA":"ECA","🏭 Límites LMP":"LMP","📘 Protocolos":"Protocolos","📐 Lineamientos":"Lineamientos","⚖️ Control de emisiones":"Control de emisiones","🌐 Internacional":"Internacional"}
-    cat=category_map[menu]
-    title(menu, "Catálogo de consulta. Los documentos deben enlazarse a sus versiones oficiales y modificatorias.")
-    if df.empty:
-        st.warning("Todavía no hay registros en el catálogo. Agrega filas al archivo data/normas.csv para alimentar esta sección.")
-    else:
-        subset=df[df["categoria"].astype(str).str.lower()==cat.lower()]
-        if subset.empty:
-            st.info(f"No hay registros cargados para {cat}.")
-        else:
-            f1,f2=st.columns(2)
-            with f1: contaminant=st.selectbox("Filtrar por contaminante",["Todos"]+sorted([x for x in subset["contaminante"].astype(str).unique() if x]))
-            with f2: year=st.selectbox("Filtrar por año",["Todos"]+sorted([str(x) for x in subset["anio"].unique() if str(x)],reverse=True))
-            view=subset.copy()
-            if contaminant!="Todos": view=view[view["contaminante"]==contaminant]
-            if year!="Todos": view=view[view["anio"].astype(str)==year]
-            st.dataframe(view,use_container_width=True,hide_index=True)
-            for _,r in view.iterrows():
-                with st.expander(f"{r.get('nombre','Normativa')} · {r.get('norma','')}"):
-                    st.write(r.get("descripcion",""))
-                    if r.get("enlace",""): st.link_button("Abrir fuente/documento",r["enlace"])
-
-# ---------- Estadísticas ----------
-elif menu=="📊 Estadísticas":
-    title("📊 Estadísticas del catálogo","Indicadores calculados a partir de los registros incluidos en data/normas.csv.")
-    if df.empty: st.info("Carga registros en normas.csv para visualizar estadísticas.")
-    else:
-        x,y,z=st.columns(3)
-        x.metric("Documentos",len(df)); y.metric("Categorías",df.categoria.nunique()); z.metric("Años registrados",df.anio.nunique())
-        counts=df.groupby("categoria").size().reset_index(name="Cantidad")
-        fig=px.pie(counts,names="categoria",values="Cantidad",hole=.55)
-        fig.update_layout(paper_bgcolor="rgba(0,0,0,0)",font_color="#eaf4ff")
-        st.plotly_chart(fig,use_container_width=True)
-        if "anio" in df:
-            yearly=df[df.anio.astype(str).str.match(r"^\d{4}$")].groupby("anio").size().reset_index(name="Documentos")
-            if not yearly.empty:
-                fig2=px.bar(yearly,x="anio",y="Documentos")
-                fig2.update_layout(paper_bgcolor="rgba(0,0,0,0)",plot_bgcolor="rgba(0,0,0,0)",font_color="#eaf4ff")
-                st.plotly_chart(fig2,use_container_width=True)
-
-# ---------- Buscador ----------
-elif menu=="🔎 Buscador normativo":
-    title("🔎 Buscador normativo","Busca por nombre, número de norma, contaminante, entidad o descripción.")
-    query=st.text_input("¿Qué normativa necesitas?",placeholder="Ej.: D.S. 003-2017-MINAM, PM10, monitoreo...")
-    if query:
-        if df.empty: st.info("El catálogo está vacío.")
-        else:
-            mask=df.astype(str).apply(lambda c:c.str.contains(query,case=False,na=False)).any(axis=1)
-            res=df[mask]
-            st.write(f"Resultados encontrados: {len(res)}")
-            st.dataframe(res,use_container_width=True,hide_index=True)
-            if not res.empty:
-                st.download_button("⬇️ Descargar resultados CSV",res.to_csv(index=False).encode("utf-8-sig"),"resultados_normamb.csv","text/csv")
     if not df.empty:
-        st.download_button("⬇️ Descargar catálogo completo",df.to_csv(index=False).encode("utf-8-sig"),"catalogo_normamb.csv","text/csv")
+        titulo("📈 Registros por categoría", "Distribución calculada directamente desde el archivo normas.csv.")
+        conteo = df.groupby("categoria").size().reset_index(name="Registros")
+        graf = px.bar(conteo, x="categoria", y="Registros", text="Registros")
+        graf.update_layout(
+            height=360, paper_bgcolor="rgba(0,0,0,0)",
+            plot_bgcolor="rgba(0,0,0,0)", font_color="#eaf4ff",
+            xaxis_title="", yaxis_title="Cantidad de registros"
+        )
+        st.plotly_chart(graf, use_container_width=True)
 
-# ---------- Información ----------
-elif menu=="ℹ️ Información":
-    title("ℹ️ Acerca de NORMAMB")
-    st.markdown("""<div class="panel">
-    <h3 style="color:#26c6f4">Propósito</h3>
-    <p>Facilitar la consulta académica y técnica del marco normativo relacionado con la calidad ambiental del aire,
-    organizando instrumentos nacionales y referencias internacionales en una interfaz de consulta.</p>
-    <h3 style="color:#26c6f4">Institución</h3>
-    <p>Universidad Nacional de Moquegua · Facultad de Ingeniería y Arquitectura · Escuela Profesional de Ingeniería Ambiental.</p>
-    <h3 style="color:#26c6f4">Equipo de desarrollo</h3>
-    <p>Estudiantes de Ingeniería Ambiental – UNAM.</p>
-    </div>""",unsafe_allow_html=True)
-    st.markdown('<div class="warning-strip">Aviso: NORMAMB es una herramienta de consulta académica. No sustituye la revisión del diario oficial, los portales de las autoridades competentes ni el asesoramiento legal. Comprueba vigencia, modificatorias, ámbito de aplicación, método y periodo de promedio.</div>',unsafe_allow_html=True)
+        # Comparación solamente cuando existe el mismo contaminante y periodo
+        # en las categorías ECA e Internacional. No se inventan valores.
+        eca = df[df["categoria"].str.casefold() == "eca"]
+        internacional = df[df["categoria"].str.casefold() == "internacional"]
+        comparacion = eca.merge(
+            internacional,
+            on=["contaminante", "periodo", "unidad"],
+            suffixes=("_ECA", "_INT")
+        )
+        comparacion = comparacion.dropna(subset=["valor_num_ECA", "valor_num_INT"])
+        if not comparacion.empty:
+            titulo("⚖️ Comparación de registros ECA y referencias internacionales",
+                   "Solo se muestran pares con el mismo contaminante, periodo y unidad.")
+            comparacion["etiqueta"] = comparacion["contaminante"] + " · " + comparacion["periodo"]
+            comp = comparacion[["etiqueta", "valor_num_ECA", "valor_num_INT"]].melt(
+                id_vars="etiqueta", var_name="Referencia", value_name="Valor"
+            )
+            comp["Referencia"] = comp["Referencia"].map({
+                "valor_num_ECA": "ECA (catálogo)",
+                "valor_num_INT": "Internacional (catálogo)"
+            })
+            graf_comp = px.bar(comp, x="etiqueta", y="Valor", color="Referencia", barmode="group")
+            graf_comp.update_layout(
+                height=390, paper_bgcolor="rgba(0,0,0,0)",
+                plot_bgcolor="rgba(0,0,0,0)", font_color="#eaf4ff",
+                xaxis_title="", yaxis_title="Valor registrado"
+            )
+            st.plotly_chart(graf_comp, use_container_width=True)
 
+    st.markdown(
+        '<div class="warning-strip">⚠️ Importante: el catálogo contiene registros de referencia. '
+        'Antes de utilizar un valor en un informe o decisión técnica, verifica el anexo, '
+        'la unidad, el periodo de promedio, el ámbito de aplicación, la vigencia y las '
+        'modificatorias en la publicación oficial.</div>',
+        unsafe_allow_html=True
+    )
+    titulo("🎓 Contexto institucional")
+    st.markdown("""
+    <div class="panel">
+      <b>Universidad Nacional de Moquegua</b><br>
+      Facultad de Ingeniería y Arquitectura · Escuela Profesional de Ingeniería Ambiental.
+      <hr>
+      <b>Propósito:</b> herramienta académica para organizar y consultar información
+      del marco normativo ambiental.
+    </div>
+    """, unsafe_allow_html=True)
+
+
+# -------------------- Secciones documentales --------------------
+elif seccion in CATEGORIAS:
+    categoria = CATEGORIAS[seccion]
+    titulo(seccion, "Catálogo documental. Revisa la fuente oficial y sus modificatorias.")
+    subconjunto = df[df["categoria"].str.casefold() == categoria.casefold()].copy()
+
+    if subconjunto.empty:
+        st.info(
+            f"Aún no hay registros clasificados como {categoria} en data/normas.csv. "
+            "La sección está habilitada, pero necesita que se incorporen documentos."
+        )
+    else:
+        vista = filtrar_catalogo(subconjunto, categoria)
+        st.write(f"**{len(vista)}** registro(s) coinciden con los filtros.")
+        mostrar_tabla(vista)
+
+        titulo("📄 Fichas de consulta")
+        for indice, fila in vista.iterrows():
+            nombre = fila.get("nombre", "") or "Documento sin nombre"
+            norma = fila.get("norma", "")
+            with st.expander(f"{nombre} · {norma}"):
+                if fila.get("descripcion", "").strip():
+                    st.write(fila["descripcion"])
+                datos_ficha = {
+                    "Año": fila.get("anio", ""),
+                    "Contaminante": fila.get("contaminante", ""),
+                    "Valor": fila.get("valor", ""),
+                    "Unidad": fila.get("unidad", ""),
+                    "Periodo": fila.get("periodo", ""),
+                    "Entidad": fila.get("entidad", ""),
+                    "Estado en catálogo": fila.get("estado", ""),
+                }
+                st.json(datos_ficha, expanded=False)
+                if fila.get("enlace", "").startswith(("https://", "http://")):
+                    st.link_button("🔗 Abrir fuente / documento", fila["enlace"])
+
+
+# -------------------- Estadísticas --------------------
+elif seccion == "📊 Estadísticas":
+    titulo("📊 Estadísticas del catálogo",
+           "Indicadores calculados únicamente con los registros cargados.")
+    if df.empty:
+        st.info("No hay datos para calcular estadísticas.")
+    else:
+        a, b, c = st.columns(3)
+        a.metric("Documentos / registros", len(df))
+        b.metric("Categorías", df["categoria"].replace("", pd.NA).nunique())
+        c.metric("Años registrados", df["anio"].replace("", pd.NA).nunique())
+
+        conteo = df.groupby("categoria").size().reset_index(name="Cantidad")
+        fig = px.pie(conteo, names="categoria", values="Cantidad", hole=.5)
+        fig.update_layout(paper_bgcolor="rgba(0,0,0,0)", font_color="#eaf4ff")
+        st.plotly_chart(fig, use_container_width=True)
+
+        por_anio = df[df["anio_num"].notna()].groupby("anio_num").size().reset_index(name="Registros")
+        if not por_anio.empty:
+            fig2 = px.bar(por_anio, x="anio_num", y="Registros", text="Registros")
+            fig2.update_layout(
+                paper_bgcolor="rgba(0,0,0,0)", plot_bgcolor="rgba(0,0,0,0)",
+                font_color="#eaf4ff", xaxis_title="Año", yaxis_title="Registros"
+            )
+            st.plotly_chart(fig2, use_container_width=True)
+
+
+# -------------------- Buscador avanzado --------------------
+elif seccion == "🔎 Buscador normativo":
+    titulo("🔎 Buscador normativo",
+           "Busca por nombre, número de norma, contaminante, entidad, año o descripción.")
+    consulta = st.text_input(
+        "¿Qué normativa necesitas?",
+        placeholder="Ej.: D.S. 003-2017-MINAM, PM10, monitoreo..."
+    )
+    if consulta.strip():
+        mascara = df[COLUMNAS].astype(str).apply(
+            lambda columna: columna.str.contains(
+                consulta.strip(), case=False, na=False, regex=False
+            )
+        ).any(axis=1)
+        resultados = df[mascara]
+        st.write(f"Resultados encontrados: **{len(resultados)}**")
+        if resultados.empty:
+            st.info("No se encontraron resultados.")
+        else:
+            mostrar_tabla(resultados)
+            st.download_button(
+                "⬇️ Descargar resultados CSV",
+                resultados[COLUMNAS].to_csv(index=False).encode("utf-8-sig"),
+                file_name="resultados_normamb.csv",
+                mime="text/csv"
+            )
+    if not df.empty:
+        st.download_button(
+            "⬇️ Descargar catálogo completo",
+            df[COLUMNAS].to_csv(index=False).encode("utf-8-sig"),
+            file_name="catalogo_normamb.csv",
+            mime="text/csv"
+        )
+
+
+# -------------------- Información --------------------
+elif seccion == "ℹ️ Información":
+    titulo("ℹ️ Acerca de NORMAMB")
+    st.markdown("""
+    <div class="panel">
+      <h3 style="color:#26c6f4">Propósito</h3>
+      <p>Facilitar la consulta académica y técnica del marco normativo ambiental,
+      mediante un catálogo organizado y herramientas de búsqueda y comparación.</p>
+      <h3 style="color:#26c6f4">Institución</h3>
+      <p>Universidad Nacional de Moquegua · Facultad de Ingeniería y Arquitectura ·
+      Escuela Profesional de Ingeniería Ambiental.</p>
+      <h3 style="color:#26c6f4">Contenido</h3>
+      <p>La información visible depende de los registros incluidos en
+      <code>data/normas.csv</code>. Una sección sin registros no contiene datos
+      normativos cargados todavía.</p>
+    </div>
+    """, unsafe_allow_html=True)
+    st.markdown(
+        '<div class="warning-strip">Aviso: NORMAMB es una herramienta de consulta académica. '
+        'No sustituye la revisión del diario oficial, los portales de las autoridades '
+        'competentes ni el asesoramiento legal. Verifica vigencia, modificatorias, '
+        'ámbito de aplicación, método y periodo de promedio.</div>',
+        unsafe_allow_html=True
+    )
+    st.write("")
+    st.download_button(
+        "⬇️ Descargar catálogo de datos",
+        df[COLUMNAS].to_csv(index=False).encode("utf-8-sig"),
+        file_name="catalogo_normamb.csv",
+        mime="text/csv"
+    )
+
+
+# -------------------- Pie de página --------------------
 st.markdown("---")
-st.caption("NORMAMB · Plataforma académica de consulta ambiental · Verifica siempre la fuente oficial antes de tomar decisiones.")
+st.caption(
+    "NORMAMB · Plataforma académica de consulta ambiental · "
+    "Verifica siempre la fuente oficial antes de tomar decisiones."
+)
